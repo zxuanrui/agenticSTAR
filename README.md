@@ -1,4 +1,4 @@
-# Agentic STAR: Shape Tracking and Reconstruction from Monocular Videos
+# AgentSTAR: Agentic Shape Tracking and Reconstruction from Monocular Videos
 
 *Kirill Mazur, Nikita Karaev, Matthew Chang, Jitendra Malik, Nur Muhammad "Mahi" Shafiullah*  
 Amazon FAR (Frontier AI and Robotics)
@@ -97,12 +97,13 @@ We thank the authors of Pi3 for releasing their model and code.
 ## Citation
 
 ```bibtex
-@misc{mazur2026agenticstar,
-  title        = {Agentic STAR: Shape Tracking and Reconstruction from Monocular Videos},
-  author       = {Mazur, Kirill and Karaev, Nikita and Chang, Matthew and Malik, Jitendra and Shafiullah, Nur Muhammad},
-  year         = {2026},
-  howpublished = {\url{https://agenticstar.github.io/}},
-  note         = {Project page}
+@misc{mazur2026agentstar,
+  title         = {{AgentSTAR}: Agentic Shape Tracking and Reconstruction from Monocular Videos},
+  author        = {Mazur, Kirill and Karaev, Nikita and Chang, Matthew and Malik, Jitendra and Shafiullah, Nur Muhammad},
+  year          = {2026},
+  eprint        = {2609.24487},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2609.24487}
 }
 ```
 
