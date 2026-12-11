@@ -1,3 +1,6 @@
+# Local deployment: private environments, caches, credentials and logs
+.runtime/
+
 # Run outputs
 runs/
 

@@ -28,7 +28,7 @@ options:
   --runs-root DIR         create runs beneath DIR instead of REPO/runs
   --agent NAME            coding agent: codex (default) or claude
   --agent-retries N       agent restarts after the initial attempt
-  --codex-provider NAME   Codex provider (openai)
+  --codex-provider NAME   Codex provider (openai or aiflow)
   --claude-provider NAME  Claude provider (anthropic)
   --enable MODULE         turn an optional harness module on for every run
   --disable MODULE        turn an optional harness module off (e.g. mechanism)
@@ -68,7 +68,7 @@ while [ "$#" -gt 0 ]; do
       shift 2
       ;;
     --codex-provider)
-      [ "$#" -ge 2 ] || { echo "error: --codex-provider requires openai" >&2; exit 2; }
+      [ "$#" -ge 2 ] || { echo "error: --codex-provider requires openai or aiflow" >&2; exit 2; }
       CODEX_PROVIDER="$2"
       shift 2
       ;;
@@ -149,9 +149,9 @@ if [ -n "$AGENT_RETRIES" ]; then
 fi
 
 case "$CODEX_PROVIDER" in
-  "" | openai) ;;
+  "" | openai | aiflow) ;;
   *)
-    echo "error: --codex-provider must be openai, got '$CODEX_PROVIDER'" >&2
+    echo "error: --codex-provider must be openai or aiflow, got '$CODEX_PROVIDER'" >&2
     exit 2
     ;;
 esac

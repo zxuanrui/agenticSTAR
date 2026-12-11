@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AgentSTAR · Garden Shears</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0b1110; --panel:#121b18; --line:#2b3a33; --text:#e9f0e9; --muted:#91a69a; --accent:#b9e37b; }
+    * { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--text); font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif }
+    header { display:flex; justify-content:space-between; align-items:center; gap:20px; padding:24px 32px; border-bottom:1px solid var(--line); }
+    h1 { margin:0; font-size:23px; letter-spacing:-.5px } h1 span { color:var(--accent) } h2 { font-size:16px; margin:0 0 16px }
+    .meta { color:var(--muted); font-size:12px } .badge { display:inline-block; padding:4px 10px; border:1px solid #5a7741; color:var(--accent); border-radius:20px; font-size:12px; }
+    main { max-width:1500px; margin:auto; padding:26px 32px; display:grid; gap:22px; }
+    .stats { display:flex; flex-wrap:wrap; gap:12px } .stat { background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:12px 18px; min-width:130px; }
+    .stat small { display:block; color:var(--muted) } .stat strong { font-weight:500; }
+    .workspace { display:grid; grid-template-columns:minmax(280px, .65fr) minmax(400px, 1.6fr); gap:22px; }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; min-width:0; }
+    .source { width:100%; max-height:580px; object-fit:contain; background:#09100c; border-radius:7px; }
+    #viewport { width:100%; height:580px; border-radius:7px; background:radial-gradient(ellipse at 50% 30%,#24372d,#0a100e 75%); position:relative; overflow:hidden; }
+    #viewport canvas { display:block; width:100%; height:100%; } #empty { position:absolute; inset:0; display:grid; place-content:center; text-align:center; color:var(--muted); padding:30px; }
+    #empty strong { color:var(--text); font-size:18px; font-weight:500; margin-bottom:8px; }
+    .hint { color:var(--muted); font-size:12px; margin-top:10px; } a { color:var(--accent); }
+    #download { float:right; font-size:12px; text-decoration:none; } #download[hidden] { display:none; }
+    #frames { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:16px; }
+    .frame { margin:0; } .frame img { width:100%; display:block; border-radius:6px; background:#fff; } .frame figcaption { color:var(--muted); font-size:12px; margin-top:6px; }
+    #error { color:#ffad9f; white-space:pre-wrap; }
+    @media (max-width:850px) { header { padding:18px; } main { padding:18px; } .workspace { grid-template-columns:1fr; } #viewport { height:460px; } }
+  </style>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/"}}</script>
+</head>
+<body>
+<header>
+  <div><h1>Agent<span>STAR</span> · Garden Shears</h1><div class="meta">单目视频 · 形状跟踪与重建 · 独立于 ObjectForesight</div></div>
+  <div class="badge" id="status">正在连接</div>
+</header>
+<main>
+  <section class="stats">
+    <div class="stat"><small>模型</small><strong>gpt-6.1-sol</strong></div>
+    <div class="stat"><small>Endpoint</small><strong>ArcheBase AIFlow</strong></div>
+    <div class="stat"><small>GPU</small><strong id="gpu">0 · A100</strong></div>
+    <div class="stat"><small>渲染轮次</small><strong id="count">0</strong></div>
+    <div class="stat"><small>Run</small><strong id="run" class="meta">—</strong></div>
+  </section>
+  <section class="workspace">
+    <div class="panel"><h2>输入示例</h2><img class="source" id="source" alt="garden shears 输入帧"><div class="hint">官方 garden-shears 示例，22 个关键帧。左：原始视频帧；下方渲染：AgentSTAR 迭代结果。</div></div>
+    <div class="panel"><h2>交互式 3D 模型 <a id="download" hidden download>下载 GLB ↗</a></h2><div id="viewport"><div id="empty"><strong>正在生成模型</strong>Agent 正在分析图像并编写 Blender 场景。<br>生成 GLB 后此处自动显示，可拖动旋转、滚轮缩放。</div></div><div class="hint" id="model-info">每 10 秒刷新一次结果 · 无需外部 CDN</div><div id="error"></div></div>
+  </section>
+  <section class="panel"><h2>渲染对比</h2><div id="frames"><div class="hint">第一轮渲染完成后显示原图 / 重建 / masked source 对比。</div></div></section>
+</main>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from './vendor/OrbitControls.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
+
+const viewport = document.getElementById('viewport');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, .001, 1000);
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+viewport.prepend(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xe7f3df, 0x354038, 2.5));
+const sun = new THREE.DirectionalLight(0xffffff, 3.0); sun.position.set(4, 7, 5); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xc2dfff, 1.1); fill.position.set(-4, 2, -3); scene.add(fill);
+let model, loadedUrl;
+function resize() { const w=viewport.clientWidth, h=viewport.clientHeight; renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(viewport); resize();
+function animate() { requestAnimationFrame(animate); controls.update(); renderer.render(scene,camera); } animate();
+function loadModel(url) {
+  if (url === loadedUrl) return; loadedUrl=url;
+  new GLTFLoader().load(url, gltf => {
+    if (model) scene.remove(model);
+    model=gltf.scene; scene.add(model);
+    const box=new THREE.Box3().setFromObject(model), center=box.getCenter(new THREE.Vector3()), size=box.getSize(new THREE.Vector3());
+    const scale=2.8/Math.max(size.x,size.y,size.z, .00001); model.scale.setScalar(scale);
+    box.setFromObject(model); box.getCenter(center); model.position.sub(center);
+    model.position.y += .1; camera.position.set(3.4,2.0,4.4); controls.target.set(0,0,0); controls.update();
+    document.getElementById('empty').style.display='none';
+    document.getElementById('model-info').textContent='拖动旋转 · 滚轮缩放 · 右键平移';
+  }, undefined, error => { console.error(error); document.getElementById('error').textContent='GLB 加载失败：'+error.message; });
+}
+async function refresh() {
+  try {
+    const response=await fetch('/api/status',{cache:'no-store'}); if(!response.ok) throw new Error('HTTP '+response.status);
+    const data=await response.json();
+    document.getElementById('status').textContent=data.status;
+    document.getElementById('run').textContent=data.run;
+    document.getElementById('gpu').textContent=data.gpu+' · A100';
+    document.getElementById('count').textContent=data.iterations.length;
+    document.getElementById('source').src=data.source;
+    if(data.glb) { const url=data.glb+'?t='+data.glb_size; document.getElementById('download').href=url; document.getElementById('download').hidden=false; loadModel(url); }
+    const frames=document.getElementById('frames');
+    frames.replaceChildren();
+    for(const item of data.iterations.slice().reverse()) {
+      const figure=document.createElement('figure'); figure.className='frame';
+      const img=document.createElement('img'); img.src=item.image; img.alt='渲染对比 '+item.name; img.loading='lazy';
+      const caption=document.createElement('figcaption'); caption.textContent='迭代 '+item.name+' · 帧 '+item.label;
+      figure.append(img,caption); frames.append(figure);
+    }
+    if(!data.iterations.length) frames.innerHTML='<div class="hint">第一轮渲染完成后显示原图 / 重建 / masked source 对比。</div>';
+  } catch(error) { document.getElementById('status').textContent='连接失败'; console.error(error); }
+}
+refresh(); setInterval(refresh,10000);
+</script>
+</body>
+</html>

@@ -16,7 +16,12 @@ BLENDER_DIR="${BLENDER_DIR:-$HOME/blender}"
 # Empty by default; auto-detected after argument parsing unless --mamba-root is
 # given.
 MAMBA_ROOT="${MAMBA_ROOT:-}"
-CODEX_MODEL="${ARTSCRIPT_CODEX_MODEL:-$CODEX_OPENAI_MODEL_DEFAULT}"
+CODEX_PROVIDER="${ARTSCRIPT_CODEX_PROVIDER:-$CODEX_PROVIDER_DEFAULT}"
+if [[ "$CODEX_PROVIDER" == "aiflow" ]]; then
+  CODEX_MODEL="${ARTSCRIPT_CODEX_MODEL:-$CODEX_AIFLOW_MODEL_DEFAULT}"
+else
+  CODEX_MODEL="${ARTSCRIPT_CODEX_MODEL:-$CODEX_OPENAI_MODEL_DEFAULT}"
+fi
 CODEX_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/codex-articulated/codex-home"
 INSTALL_DIR="${HOME}/.local/bin"
 
@@ -29,10 +34,13 @@ Options:
   --blender DIR      Host Blender directory to expose read-only
   --mamba-root DIR   Host micromamba root to expose read-only
   --codex-state DIR  Dedicated persistent Codex state directory
-  --model ID         Codex model (default: gpt-5.6-sol)
+  --model ID         Codex model (default: gpt-5.6-sol; aiflow: gpt-6.1-sol)
   --install-dir DIR  Launcher destination (default: ~/.local/bin)
   --check            Validate prerequisites without installing anything
   -h, --help         Show this help
+
+ARTSCRIPT_CODEX_PROVIDER=openai|aiflow selects the model transport.
+For aiflow, export AIFLOW_API_KEY once; it is stored only in the dedicated state.
 EOF
 }
 
@@ -253,19 +261,33 @@ chmod 0700 "$CODEX_STATE"
 codex_provider_write_config "$CODEX_STATE" "$CODEX_MODEL" "$PROJECT_DIR"
 
 # Codex owns the auth-file format: hand the key to its own login command.
-if [[ -n "${OPENAI_API_KEY:-}" ]]; then
-  printf '%s\n' "$OPENAI_API_KEY" |
+API_KEY_ENV="OPENAI_API_KEY"
+if [[ "$CODEX_PROVIDER" == "aiflow" ]]; then
+  API_KEY_ENV="AIFLOW_API_KEY"
+fi
+if [[ "$CODEX_AUTH_MODE" == "chatgpt" ]]; then
+  # Subscription mode reuses the host's ChatGPT login: Codex refreshes the
+  # OAuth tokens in place, so the copy must be writable and private.
+  HOST_AUTH="${CODEX_HOST_AUTH:-$HOME/.codex/auth.json}"
+  [[ -r "$HOST_AUTH" ]] ||
+    { echo "no ChatGPT login at $HOST_AUTH; run 'codex login' first" >&2; exit 1; }
+  grep -q '"auth_mode": *"chatgpt"' "$HOST_AUTH" ||
+    { echo "$HOST_AUTH is not a ChatGPT (subscription) login" >&2; exit 1; }
+  install -m 0600 "$HOST_AUTH" "$CODEX_STATE/auth.json"
+  echo "Subscription auth: copied ChatGPT login from $HOST_AUTH"
+elif [[ -n "${!API_KEY_ENV:-}" ]]; then
+  printf '%s\n' "${!API_KEY_ENV}" |
     CODEX_HOME="$CODEX_STATE" "$CODEX_BIN" login --with-api-key \
       -c 'forced_login_method="api"' \
       -c 'cli_auth_credentials_store="file"' >/dev/null ||
     { echo "Codex API-key login failed for $CODEX_STATE" >&2; exit 1; }
   [[ ! -f "$CODEX_STATE/auth.json" ]] || chmod 0600 "$CODEX_STATE/auth.json"
 elif ! grep -q '"OPENAI_API_KEY"' "$CODEX_STATE/auth.json" 2>/dev/null; then
-  echo "warning: no OPENAI_API_KEY exported and no API-key login in" \
+  echo "warning: no $API_KEY_ENV exported and no API-key login in" \
        "$CODEX_STATE/auth.json yet; the launcher will refuse to start." >&2
 fi
 # The key is provisioning input, not runtime configuration.
-unset OPENAI_API_KEY
+unset OPENAI_API_KEY AIFLOW_API_KEY
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/codex-articulated"
 mkdir -p "$CONFIG_DIR"
@@ -277,6 +299,8 @@ mkdir -p "$CONFIG_DIR"
   printf 'HOST_CODEX_HOME=%q\n' "$CODEX_STATE"
   printf 'HOST_CODEX_BIN=%q\n' "$CODEX_BIN"
   printf 'HOST_RG_BIN=%q\n' "$RG_BIN"
+  printf 'export ARTSCRIPT_CODEX_AUTH=%q\n' "$CODEX_AUTH_MODE"
+  printf 'export ARTSCRIPT_CODEX_PROVIDER=%q\n' "$CODEX_PROVIDER"
 } > "$CONFIG_DIR/paths.conf"
 chmod 0600 "$CONFIG_DIR/paths.conf"
 
@@ -289,7 +313,7 @@ echo "Micromamba:         $MAMBA_ROOT (root) + $MAMBA_BIN (binary)"
 echo "Ripgrep:            $RG_BIN -> /opt/codex/rg"
 echo "Temporary storage:  isolated tmpfs"
 echo "Codex state:        $CODEX_STATE (dedicated)"
-echo "Provider / model:   openai / $CODEX_MODEL"
+echo "Provider / model:   $CODEX_PROVIDER / $CODEX_MODEL"
 [[ "$USERNS_FIXED" -eq 1 ]] &&
   echo "AppArmor profile:   $APPARMOR_PROFILE_PATH (bwrap userns exemption)"
 echo

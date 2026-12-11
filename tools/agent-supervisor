@@ -982,7 +982,7 @@ class Supervisor:
         return configured
 
     def launcher_command(self) -> list[str]:
-        provider = str(self.state.get("codex_provider") or "openai")
+        provider = str(self.state.get("codex_provider") or os.environ.get("ARTSCRIPT_CODEX_PROVIDER", "openai"))
         return [
             self.args.launcher,
             "--run-dir",
@@ -1078,11 +1078,11 @@ class Supervisor:
         configured_provider = (
             self.args.codex_provider
             or str(self.state.get("codex_provider", ""))
-            or "openai"
+            or os.environ.get("ARTSCRIPT_CODEX_PROVIDER", "openai")
         )
-        if configured_provider not in {"openai"}:
+        if configured_provider not in {"openai", "aiflow"}:
             raise SystemExit(
-                f"--codex-provider must be openai, got "
+                f"--codex-provider must be openai or aiflow, got "
                 f"{configured_provider!r}"
             )
         configured_max_attempts = self.args.max_attempts
@@ -1541,7 +1541,7 @@ def parser() -> argparse.ArgumentParser:
         item.add_argument("--launcher", required=True)
         item.add_argument("--gpus", default="")
         item.add_argument(
-            "--codex-provider", choices=("openai",), default=""
+            "--codex-provider", choices=("openai", "aiflow"), default=""
         )
         item.add_argument("--max-attempts", type=int)
         item.add_argument("--max-rotations", type=int)
@@ -1566,7 +1566,7 @@ def parser() -> argparse.ArgumentParser:
     internal.add_argument("--tmux-session", required=True)
     internal.add_argument("--gpus", default="")
     internal.add_argument(
-        "--codex-provider", choices=("openai",), default=""
+        "--codex-provider", choices=("openai", "aiflow"), default=""
     )
     internal.add_argument("--max-attempts", type=int)
     internal.add_argument("--max-rotations", type=int)

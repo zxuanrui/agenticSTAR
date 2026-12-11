@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentSTAR · 黑色商品盒 3D 重建与叠加</title>
+<style>
+  :root{color-scheme:dark;--bg:#0b1110;--panel:#121b18;--line:#2b3a33;--text:#e9f0e9;--muted:#91a69a;--accent:#b9e37b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  header{padding:22px 28px;border-bottom:1px solid var(--line);display:flex;gap:18px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+  h1{margin:0;font-size:22px;letter-spacing:-.4px} h1 span{color:var(--accent)}
+  .meta{color:var(--muted);font-size:12.5px}
+  main{max-width:1180px;margin:auto;padding:22px 28px 60px}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 22px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:10px 14px;min-width:120px}
+  .stat small{display:block;color:var(--muted);font-size:11.5px} .stat strong{font-weight:600;font-size:14px}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:20px}
+  h2{font-size:16px;margin:0 0 12px}
+  video{width:100%;border-radius:8px;background:#000}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .grid img{width:100%;border-radius:6px;background:#fff;display:block}
+  .cap{color:var(--muted);font-size:12px;margin-top:6px}
+  a{color:var(--accent)}
+  .warn{color:#ffd479;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Agent<span>STAR</span> · 黑色商品盒</h1>
+    <div class="meta">gpt-6-astra（订阅 medium）· 20261112_153749 rgb → 3D 资产 → 叠加回原视频</div>
+  </div>
+  <div class="meta">run: black_box_kf_20261119-060811</div>
+</header>
+<main>
+  <div class="stats">
+    <div class="stat"><small>输入</small><strong>26 关键帧 / 960×600</strong></div>
+    <div class="stat"><small>模型</small><strong>printed_carton（单部件）</strong></div>
+    <div class="stat"><small>平均 IoU</small><strong>0.758</strong></div>
+    <div class="stat"><small>最高 IoU</small><strong>0.947</strong></div>
+    <div class="stat"><small>叠加</small><strong>1783 帧 · 30 fps</strong></div>
+  </div>
+
+  <section>
+    <h2>叠加视频（3D 盒体覆盖到原始 RGB）</h2>
+    <video src="blackbox_overlay30/overlay_30fps.mp4" controls playsinline preload="metadata"></video>
+    <p class="cap">逐帧渲染：26 个关键帧位姿之间做四元数 slerp + 平移插值，1783 帧每帧单独渲染（半分辨率渲染后放回 960×600），叠加时保留原始音轨。</p>
+    <p class="warn">关键帧之间为插值位姿，快速转动时可能有轻微滑移；最难帧 433/481/457（IoU 0.20–0.26）主要受手部遮挡影响。</p>
+  </section>
+
+  <section>
+    <h2>叠加关键帧</h2>
+    <div class="grid">
+      <figure><img src="blackbox_overlay30/stills/00_000001.png"><figcaption class="cap">1 帧</figcaption></figure>
+      <figure><img src="blackbox_overlay30/stills/01_000296.png"><figcaption class="cap">296 帧</figcaption></figure>
+      <figure><img src="blackbox_overlay30/stills/02_000591.png"><figcaption class="cap">591 帧</figcaption></figure>
+      <figure><img src="blackbox_overlay30/stills/03_000886.png"><figcaption class="cap">886 帧</figcaption></figure>
+      <figure><img src="blackbox_overlay30/stills/04_001181.png"><figcaption class="cap">1181 帧</figcaption></figure>
+      <figure><img src="blackbox_overlay30/stills/05_001476.png"><figcaption class="cap">1476 帧</figcaption></figure>
+      <figure><img src="blackbox_overlay30/stills/06_001783.png"><figcaption class="cap">1783 帧</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>原始 / 重建 / 掩码对比</h2>
+    <div class="grid">
+      <figure><img src="blackbox_overlay/compare/side_by_side_000001.png"><figcaption class="cap">frame 1</figcaption></figure>
+      <figure><img src="blackbox_overlay/compare/side_by_side_000217.png"><figcaption class="cap">frame 217</figcaption></figure>
+      <figure><img src="blackbox_overlay/compare/side_by_side_000433.png"><figcaption class="cap">frame 433</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>3D 资产</h2>
+    <p><a href="blackbox_overlay30/object.glb" download="black_box.glb">下载 GLB（带 UV 贴图的商品盒）</a></p>
+    <p class="cap">来源：runs/black_box_kf_20261119-060811/mesh/object.glb · 单部件水密网格 · 26 帧位姿见 pose.json。</p>
+  </section>
+</main>
+</body>
+</html>

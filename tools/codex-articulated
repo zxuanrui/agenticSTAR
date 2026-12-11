@@ -20,7 +20,7 @@ HOST_CODEX_HOME="${HOST_CODEX_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/codex-
 HOST_CODEX_BIN="${HOST_CODEX_BIN:-$(command -v codex 2>/dev/null || true)}"
 HOST_RG_BIN="${HOST_RG_BIN:-}"
 HOST_RUN_DIR=""
-CODEX_PROVIDER="${ARTSCRIPT_CODEX_PROVIDER:-openai}"
+CODEX_PROVIDER="${ARTSCRIPT_CODEX_PROVIDER:-$CODEX_PROVIDER_DEFAULT}"
 
 die() {
   printf 'codex-articulated: %s\n' "$*" >&2
@@ -95,7 +95,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --codex-provider)
-      [[ -n "${2:-}" ]] || die "--codex-provider requires openai"
+      [[ -n "${2:-}" ]] || die "--codex-provider requires openai or aiflow"
       CODEX_PROVIDER="$2"
       shift 2
       ;;
@@ -110,7 +110,7 @@ while [[ $# -gt 0 ]]; do
 done
 CODEX_PROVIDER="$(codex_provider_validate "$CODEX_PROVIDER" || true)"
 [[ -n "$CODEX_PROVIDER" ]] ||
-  die "--codex-provider must be openai"
+  die "--codex-provider must be openai or aiflow"
 
 command -v bwrap >/dev/null 2>&1 ||
   die "bubblewrap is not installed; run tools/install_codex_bwrap.sh"
@@ -184,9 +184,19 @@ done
 [[ -x "$HOST_RG_BIN" ]] || die "rg binary not found: $HOST_RG_BIN"
 [[ -r "$HOST_CODEX_HOME/config.toml" ]] ||
   die "Codex config missing from $HOST_CODEX_HOME; rerun tools/install_codex_bwrap.sh"
-grep -q '"OPENAI_API_KEY"' "$HOST_CODEX_HOME/auth.json" 2>/dev/null ||
-  die "$HOST_CODEX_HOME/auth.json has no API-key login.
-Export OPENAI_API_KEY and rerun tools/install_codex_bwrap.sh once to provision it."
+if [[ "$CODEX_AUTH_MODE" == "chatgpt" ]]; then
+  grep -q '"auth_mode": *"chatgpt"' "$HOST_CODEX_HOME/auth.json" 2>/dev/null ||
+    die "$HOST_CODEX_HOME/auth.json has no ChatGPT (subscription) login.
+Run tools/install_codex_bwrap.sh with ARTSCRIPT_CODEX_AUTH=chatgpt once to provision it."
+else
+  grep -q '"OPENAI_API_KEY"' "$HOST_CODEX_HOME/auth.json" 2>/dev/null ||
+    die "$HOST_CODEX_HOME/auth.json has no API-key login.
+Export the provider's API key and rerun tools/install_codex_bwrap.sh once to provision it."
+  if [[ "$CODEX_PROVIDER" == "aiflow" ]]; then
+    AIFLOW_API_KEY="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["OPENAI_API_KEY"])' "$HOST_CODEX_HOME/auth.json")"
+    export AIFLOW_API_KEY
+  fi
+fi
 
 SANDBOX_PROJECT="/home/ubuntu/articulated_script"
 SANDBOX_BLENDER="/home/ubuntu/blender"
@@ -480,7 +490,19 @@ SANDBOX_NET=allowlist."
 
   await_ready "$stub_ready"
 
-  netns_prefix=(ip netns exec "$EGRESS_NS")
+  # Root is needed only to create the network namespace. Drop back to the
+  # invoking user before entering it so project writes keep the host uid/gid.
+  # The generated resolver files must remain readable by that user in bwrap.
+  if [[ -n "${SUDO_UID:-}" ]]; then
+    chmod 0755 "$EGRESS_GEN_DIR"
+    chmod 0644 "$EGRESS_GEN_DIR/hosts" "$EGRESS_GEN_DIR/resolv.conf"
+    netns_prefix=(ip netns exec "$EGRESS_NS" setpriv "--reuid=$SUDO_UID" "--regid=${SUDO_GID:-$(id -g)}" --clear-groups)
+    # setpriv loses the root-only mount-namespace permission used by procfs.
+    # The launcher's tmpfs /proc fallback remains confined.
+    proc_prefix=()
+  else
+    netns_prefix=(ip netns exec "$EGRESS_NS")
+  fi
 fi
 
 # Preserve the caller's location when launched from somewhere inside the repo.
@@ -499,8 +521,8 @@ bwrap_args=(
   --new-session
   --unshare-all
   --share-net
-  --uid 0
-  --gid 0
+  --uid "${SUDO_UID:-$(id -u)}"
+  --gid "${SUDO_GID:-$(id -g)}"
   --cap-drop ALL
   --clearenv
   --dev /dev
@@ -548,7 +570,7 @@ unshare_proc=(
   ' codex-articulated-proc
 )
 proc_prefix=()
-if "${unshare_proc[@]}" bwrap --unshare-all --share-net --uid 0 --gid 0 \
+if [[ "$SANDBOX_NET" == open || -z "${SUDO_UID:-}" ]] && "${unshare_proc[@]}" bwrap --unshare-all --share-net --uid "${SUDO_UID:-$(id -u)}" --gid "${SUDO_GID:-$(id -g)}" \
      --cap-drop ALL --proc /proc --ro-bind /usr /usr --symlink usr/lib /lib \
      --symlink usr/lib64 /lib64 --symlink usr/bin /bin /bin/true 2>/dev/null; then
   proc_prefix=("${unshare_proc[@]}")
@@ -683,6 +705,9 @@ shopt -u nullglob
 
 bwrap_args+=(
   --ro-bind "$HOST_CODEX_BIN" /opt/codex/codex
+  --ro-bind "$ARTICULATED_DIR/.runtime/bin/codex-package.json" /opt/codex/codex-package.json
+  --ro-bind "$ARTICULATED_DIR/.runtime/bin/codex-path" /opt/codex/codex-path
+  --ro-bind "$ARTICULATED_DIR/.runtime/bin/codex-resources" /opt/codex/codex-resources
   --ro-bind "$HOST_RG_BIN" /opt/codex/rg
 )
 for helper in ${HOST_CODEX_HELPERS[@]+"${HOST_CODEX_HELPERS[@]}"}; do
@@ -694,6 +719,7 @@ bwrap_args+=(
   --ro-bind "$BLENDER_DIR" "$SANDBOX_BLENDER"
   --ro-bind "$MAMBA_ROOT" /opt/mamba
   --ro-bind "$HOST_MAMBA_BIN" "$SANDBOX_MAMBA_BIN"
+  --ro-bind "$ARTICULATED_DIR/.runtime/bin/codex-code-mode-host" /opt/mamba-bin/codex-code-mode-host
   --bind "$HOST_CODEX_HOME" "$SANDBOX_CODEX_HOME"
 )
 # Read-only over the read-write project bind just added, so ordering is load
@@ -768,6 +794,10 @@ bwrap_args+=(
   --chdir "$sandbox_cwd"
 )
 bwrap_args+=(--setenv ARTSCRIPT_CODEX_PROVIDER "$CODEX_PROVIDER")
+if [[ "$CODEX_PROVIDER" == "aiflow" ]]; then
+  # Read from the dedicated state above, never inherited from the host shell.
+  bwrap_args+=(--setenv AIFLOW_API_KEY "$AIFLOW_API_KEY")
+fi
 
 if [[ "${1:-}" == "--check-isolation" ]]; then
   "${netns_prefix[@]}" "${proc_prefix[@]}" bwrap "${bwrap_args[@]}" /bin/bash -ceuo pipefail '
@@ -904,6 +934,7 @@ fi
 codex_argv=(
   /opt/codex/codex
   --dangerously-bypass-approvals-and-sandbox
+  --no-daemon
   "$@"
 )
 

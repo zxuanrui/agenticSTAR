@@ -71,9 +71,8 @@
 # their mirrors tools/claude-articulated + tools/claude-supervisor (Anthropic API,
 # ANTHROPIC_API_KEY provisioned once by tools/install_claude_bwrap.sh) with the
 # same sandbox, egress confinement and supervisor/state.json contract.
-# --codex-provider openai / --claude-provider anthropic name the model transport
-# explicitly (each is the only choice; the supervisor persists it so restarts and
-# resumes stay on it).
+# --codex-provider openai|aiflow / --claude-provider anthropic name the model transport
+# explicitly (the supervisor persists it so restarts and resumes stay on it).
 #
 # --gpu 1 assigns one GPU to this run; --gpus "1,2" assigns a GPU subset. The
 # sandbox launcher binds only those /dev/nvidiaN nodes (EEVEE workers physically
@@ -238,7 +237,7 @@ while [ "$#" -gt 0 ]; do
       shift 2
       ;;
     --codex-provider)
-      [ "$#" -ge 2 ] || { echo "error: --codex-provider requires openai" >&2; exit 2; }
+      [ "$#" -ge 2 ] || { echo "error: --codex-provider requires openai or aiflow" >&2; exit 2; }
       CODEX_PROVIDER="$2"
       shift 2
       ;;
@@ -269,8 +268,8 @@ done
 set -- ${POS[@]+"${POS[@]}"}
 
 case "$CODEX_PROVIDER" in
-  "" | openai) ;;
-  *) echo "error: --codex-provider must be openai, got '$CODEX_PROVIDER'" >&2; exit 2 ;;
+  "" | openai | aiflow) ;;
+  *) echo "error: --codex-provider must be openai or aiflow, got '$CODEX_PROVIDER'" >&2; exit 2 ;;
 esac
 case "$AGENT" in
   codex | claude) ;;
@@ -400,7 +399,7 @@ if [ -n "$RESUME_RUN" ]; then
   exec "$supervisor" "${resume_args[@]}"
 fi
 
-CODEX_PROVIDER="${CODEX_PROVIDER:-openai}"
+CODEX_PROVIDER="${CODEX_PROVIDER:-${ARTSCRIPT_CODEX_PROVIDER:-openai}}"
 CLAUDE_PROVIDER="${CLAUDE_PROVIDER:-anthropic}"
 
 [ "$DETACH" -eq 0 ] || [ "$LAUNCH_CODEX" -eq 1 ] || {
@@ -775,7 +774,7 @@ PROMPT_EOF
   exit 0
 fi
 
-echo "usage: run.sh --capture DIR [--agent codex|claude] [--codex-provider openai] [--claude-provider anthropic] [--runs-root DIR] [--frames \"a.jpg,b.jpg\" | --every 10] [--skip-frames N] [--max-kfs N] [--workers N] [--ncpu N] [--candidate-sheet-max-dimension N] [--side-by-side-max-dimension N] [--timeout-hours HOURS] [--gpu N | --gpus \"1,2\"] [run_name] [--start N] [--stop N] [--no-depth-cost] [--no-depth-report] [--no-depth-render] [--enable MODULE] [--disable MODULE] [--no-timestamp] [--prompt-only] [--detach] [--direct]" >&2
+echo "usage: run.sh --capture DIR [--agent codex|claude] [--codex-provider openai|aiflow] [--claude-provider anthropic] [--runs-root DIR] [--frames \"a.jpg,b.jpg\" | --every 10] [--skip-frames N] [--max-kfs N] [--workers N] [--ncpu N] [--candidate-sheet-max-dimension N] [--side-by-side-max-dimension N] [--timeout-hours HOURS] [--gpu N | --gpus \"1,2\"] [run_name] [--start N] [--stop N] [--no-depth-cost] [--no-depth-report] [--no-depth-render] [--enable MODULE] [--disable MODULE] [--no-timestamp] [--prompt-only] [--detach] [--direct]" >&2
 echo "       run.sh --resume-run RUN_DIR [--detach]" >&2
 echo "(build a capture from frames + masks with tools/make_capture.py)" >&2
 exit 2
